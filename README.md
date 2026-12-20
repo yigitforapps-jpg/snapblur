@@ -2,107 +2,105 @@
 
 # 📸 SnapBlur
 
-**%100 Saf Rust ile yazılmış, ~567 KB boyutunda, ultra hızlı Windows ekran görüntüsü, çoklu blur/sansür ve çevrimdışı yazı kopyalama (OCR) aracı.**
+**Ultra-fast ~568 KB pure Rust Windows screenshot, multi-mode blur/redaction, and offline OCR utility.**
 
-[![Language: Rust](https://img.shields.io/badge/Language-Rust-orange?style=flat-square&logo=rust)](https://www.rust-lang.org/)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square&logo=windows)](https://www.microsoft.com/windows)
-[![Binary Size](https://img.shields.io/badge/Portable%20EXE-~567%20KB-10B981?style=flat-square)](https://github.com/yigitforapps-jpg/snapblur/releases)
-[![CI](https://github.com/yigitforapps-jpg/snapblur/actions/workflows/ci.yml/badge.svg)](https://github.com/yigitforapps-jpg/snapblur/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
+<p>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Language-Rust-orange?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" /></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows" />
+  <a href="https://github.com/yigitforapps-jpg/snapblur/releases"><img src="https://img.shields.io/badge/Portable%20EXE-~568%20KB-10B981?style=for-the-badge" alt="Size" /></a>
+  <a href="https://github.com/yigitforapps-jpg/snapblur/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/yigitforapps-jpg/snapblur/ci.yml?style=for-the-badge&label=CI" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" /></a>
+  <a href="https://buymeacoffee.com/yegwt"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-yegwt-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" /></a>
+</p>
 
-*Electron yok · WebView yok · .NET / harici runtime yok · Tek taşınabilir `.exe`*
+*No Electron · No WebView · No .NET / external runtime · Single portable `.exe`*
 
 </div>
 
 ---
 
-## ✨ Neden SnapBlur?
+## ✨ Why SnapBlur?
 
-Windows'un yerleşik Ekran Alıntısı Aracı (Snipping Tool) basit bir sansürleme veya anlık büyüteç/renk seçici için bile ağır kalabiliyor. **SnapBlur**, doğrudan resmi Win32 ve WinRT API'leri üzerinde çalışan saf Rust bir araçtır:
+Windows' built-in Snipping Tool is slow to open and lacks proper multi-mode censorship, pixel magnifier, and instant workflow ergonomics. **SnapBlur** is written in 100% pure Rust directly on top of Win32 & WinRT APIs:
 
-- ⚡ **Anında Tepki:** `Win + Shift + S` kısayolunu düşük seviyeli klavye kancası (`WH_KEYBOARD_LL`) ile yakalar, Windows'un aracını açtırmadan milisaniyeler içinde ekranı dondurur.
-- 🪶 **~567 KB Tek Dosya:** Kurulum gerektirmez, sistem tepsisinde (tray) sessizce çalışır ve çok düşük RAM tüketir.
-- 🖥️ **Çoklu Monitör & 4K DPI Desteği:** `PerMonitorV2` DPI farkındalığı ile farklı ölçekli tüm ekranları piksel kaybı olmadan tek tuvalde yakalar.
+- ⚡ **Instant Freeze (<20 ms):** Intercepts `Win + Shift + S` via a low-level keyboard hook (`WH_KEYBOARD_LL`) so SnapBlur launches instead of Windows Snipping Tool (without popping up the Start Menu).
+- 🪶 **~568 KB Single Portable File:** Zero installation required, sits quietly in the system tray using minimal RAM.
+- 🖥️ **Multi-Monitor & Per-Monitor V2 DPI:** Pixel-accurate capture across mixed-DPI 4K/ultrawide monitor setups.
 
 ---
 
-## 🚀 Özellikler
+## 🚀 Features
 
-### 1. Kısayol Yakalama (Global Hook)
-- **`Win + Shift + S`**: Windows Snipping Tool yerine doğrudan **SnapBlur** ekran yakalamayı başlatır (Başlat menüsünün fırlamasını engeller).
-- **`Win + Shift + T`**: Doğrudan **Anında Yazı Kopyalama (OCR)** modunu açar.
-- **`PrintScreen` (İsteğe bağlı)**: Sistem tepsisi menüsünden tek tıkla açılıp kapatılabilir.
-- **Windows ile Başlat**: `HKCU\...\Run` üzerinden tek tıkla açılışta başlatma desteği.
+### 1. System-Wide Hotkey Interception
+- **`Win + Shift + S`**: Replaces Windows Snipping Tool with SnapBlur (toggleable from the system tray).
+- **`Win + Shift + T`**: Launches **Instant Text Copy (OCR)** mode directly — drag over any text on screen and release to copy it to your clipboard.
+- **`PrintScreen` (Optional)**: Toggle interception directly from the tray menu.
+- **Start with Windows**: One-click `HKCU\...\Run` startup toggle in the tray menu.
 
-### 2. 5 Farklı Blur / Sansür Motoru
-Tüm efektler saf Rust ile CPU üzerinde gerçek zamanlı çalışır; hem **Dikdörtgen Alan** hem **Serbest Fırça (Brush)** aracıyla uygulanabilir:
+### 2. 5 Real-Time Blur & Censorship Engines
+All effects run natively on CPU in pure Rust and work with both **Rectangle Region** and **Freehand Brush** tools:
 
-| Tuş | Mod | Açıklama |
+| Key | Mode | Algorithm |
 | :---: | :--- | :--- |
-| `1` | **Gaussian Blur** | $O(W \times H)$ 3 geçişli ayrılabilir kutu filtresi ile pürüzsüz, yüksek hızlı bulanıklık |
-| `2` | **Mozaik (Pixelate)** | Klasik blok ortalamalı sansür |
-| `3` | **Buzlu Cam (Frosted Glass)** | Deterministik piksel dağıtma + hafif yumuşatma |
-| `4` | **Hareket Bulanıklığı (Motion)** | Yönlü çift geçişli sinematik bulanıklık |
-| `5` | **Tam Sansür (Solid Redact)** | Geri döndürülemez, kesin koyu kapatma (`#0F1117`) |
+| `1` | **Gaussian Blur** | Fast $O(W \times H)$ 3-pass separable box blur approximation |
+| `2` | **Mosaic (Pixelate)** | Classic block-averaged censorship |
+| `3` | **Frosted Glass** | Deterministic spatial jitter + smoothing pass |
+| `4` | **Motion Blur** | Dual-pass directional horizontal motion blur |
+| `5` | **Solid Redact** | Irreversible solid dark redaction (`#0F1117`) |
 
-- **Canlı Şiddet / Fırça Boyutu:** Fare tekerleği veya `+` / `-` tuşları ile anlık ayar.
-- **Geri / İleri Al:** 20 adımlı `Ctrl + Z` / `Ctrl + Y` geçmişi.
+- **Live Intensity / Brush Radius:** Adjust effortlessly with the mouse wheel or `+` / `-`.
+- **20-Step Undo / Redo:** `Ctrl + Z` / `Ctrl + Y`.
 
-### 3. Anında Çevrimdışı Yazı Kopyalama (OCR)
-- İnternet bağlantısı veya harici model indirmesi **gerektirmez** — Windows'un yerleşik `Windows.Media.Ocr` motorunu kullanır.
-- Küçük UI yazılarını ve kenara yapışık karakterleri yüksek doğrulukla okumak için otomatik **2× bilinear büyütme** ve **12 px kenar dolgusu** uygular.
-- **Hızlı Mod (`Win + Shift + T`):** Yeşil çerçeveyle yazının üstünü sürükleyip bıraktığınız anda metin panoya kopyalanır ve sistem tepsisinde önizleme bildirimi çıkar.
-- **Düzenleyici İçinden:** Normal ekran görüntüsü modunda **`Yazı Kopyala`** butonu (`O` veya `T`) ile seçili alandaki yazıyı panoya alabilirsiniz.
+### 3. Precision Offline OCR (Text Copy) — Upgraded in v0.2.0
+- Uses Windows' native offline `Windows.Media.Ocr` engine — zero cloud calls, zero extra model downloads.
+- **Interactive Region Selection:** Clicking **`Yazı Kopyala`** (or pressing `O` / `T`) activates the green drag-to-OCR tool so you can highlight the **exact text region** you want inside (or anywhere on) the frozen screen and copy it immediately on mouse release.
+- **High-Accuracy Preprocessing:** Automatically applies **up to 3× bilinear upscaling**, mild unsharp edge sharpening, 16 px border padding, and **automatic dark-mode dual-pass inversion** (detects dark backgrounds like VS Code/Discord/terminals and compares normal vs. inverted OCR to return the cleaner text!).
 
-### 4. 9× Büyüteç + Renk Seçici (Eyedropper)
-- Seçim sırasında veya `Renk` aracında imleç altındaki 15×15 piksel alanı **9× yakınlaştırarak** gösterir.
-- Merkez pikselin canlı **`HEX`** ve **`RGB`** değerini ve koordinatını gösterir.
-- **`C`** tuşuna basarak (veya `Renk` aracında tıklayarak) pikselin `#RRGGBB` kodunu anında panoya kopyalayın.
+### 4. 9× Magnifier Loupe & Color Picker (Eyedropper)
+- Magnifies the 15×15 pixel area under your cursor by **9×** with an exact center crosshair.
+- Displays live **`HEX`**, **`RGB`**, and pixel coordinates.
+- Press **`C`** (or click with the `Renk` tool) to copy `#RRGGBB` directly to your clipboard.
 
-### 5. Hızlı Geçmiş (Mini History)
-- Son **15 ekran görüntüsünü** bellekte sıkıştırılmış PNG olarak saklar.
-- Sistem tepsisi sağ tık menüsünden:
-  - Son yakalamayı tek tıkla tekrar panoya kopyalayabilir,
-  - Geçmişteki herhangi bir yakalamayı tekrar düzenleyiciye açıp yeniden blurlayabilir veya OCR uygulayabilirsiniz.
+### 5. Mini Capture History (Last 15 Captures)
+- Stores your last **15 screenshots** in memory as compressed PNGs.
+- From the tray right-click menu: copy the latest capture in one click, or reopen any past capture in the editor to add more blur, annotations, or OCR.
 
-### 6. Çizim & Seçim Araçları
-- **Ok**, **Dikdörtgen Kutu**, **Serbest Kalem** araçları.
-- Seçim sonrası **8 kenar/köşe tutamacı** ile hassas boyutlandırma ve **`Alt + Sürükle`** ile seçili çerçeveyi taşıma.
-- Tek tıkla **Panoya Kopyala** (`Enter` / `Ctrl + C`) veya **PNG Kaydet** (`Ctrl + S`).
+### 6. Fast Copy Ergonomics & Annotations
+- **Esc-to-Copy (`v0.2.0`):** Once you have selected a screenshot region, pressing **`Esc`** (as well as `Enter` or `Ctrl + C`) **immediately copies the screenshot to the clipboard and closes**! Use the red `✕` toolbar button to discard without copying (or press `Esc` before selecting an area).
+- **Drawing Tools:** Arrow, Rectangle, Freehand Pen, 8 resize handles, and **`Alt + Drag`** to reposition the selection frame.
 
 ---
 
-## ⌨️ Klavye Kısayolları
+## ⌨️ Keyboard Shortcuts
 
-| Kısayol | İşlev |
+| Shortcut | Action |
 | :--- | :--- |
-| `Win + Shift + S` | Ekran görüntüsü & blur modunu başlat (sistem genelinde) |
-| `Win + Shift + T` | **Anında Yazı Kopyala (OCR)** modunu başlat (sistem genelinde) |
-| `F` | Tüm ekranı seç |
-| `1` – `5` | Blur modları (Gaussian / Mozaik / Buzlu / Hareket / Sansür) |
-| `Fare Tekerleği` / `+` / `-` | Blur şiddetini (%10–%100) veya fırça çapını ayarla |
-| `O` veya `T` | Seçili alandaki yazıyı panoya kopyala (OCR) |
-| `C` | İmleç altındaki pikselin `HEX` renk kodunu kopyala |
-| `L` | Büyüteç + Renk Seçiciyi aç/kapat |
-| `Alt + Sürükle` | Seçim çerçevesini taşı |
-| `Ctrl + Z` / `Ctrl + Y` | Geri Al / İleri Al |
-| `Enter` veya `Ctrl + C` | Panoya kopyala ve kapat |
-| `Ctrl + S` | PNG olarak kaydet |
-| `Sağ Tık` | Seçimi sıfırla / tekrar alan seç |
-| `Esc` | İptal et |
+| `Win + Shift + S` | Launch Screenshot & Blur overlay (system-wide) |
+| `Win + Shift + T` | Launch **Instant Text Copy (OCR)** mode (system-wide) |
+| `F` | Select entire screen |
+| `1` – `5` | Switch blur mode (Gaussian / Mosaic / Frosted / Motion / Solid Redact) |
+| `Mouse Wheel` / `+` / `-` | Adjust blur intensity (10%–100%) or brush diameter |
+| `O` or `T` | Activate **Drag-to-Copy Text (OCR)** region tool |
+| `C` | Copy `HEX` color under cursor |
+| `L` | Toggle 9× Magnifier Loupe |
+| `Alt + Drag` | Reposition the selection rectangle |
+| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo (up to 20 steps) |
+| `Esc` *(with selection)* / `Enter` / `Ctrl + C` | Copy screenshot to clipboard and close |
+| `Ctrl + S` | Save selection as PNG |
+| `Right Click` | Reset selection / cancel if none selected |
+| `Esc` *(before selection)* | Cancel capture |
 
 ---
 
-## 📦 Kurulum ve Kullanım
+## 📦 Installation & Usage
 
-### Hazır Çalıştırılabilir Dosya (Önerilen)
-1. [Releases](https://github.com/yigitforapps-jpg/snapblur/releases) sayfasından `snapblur.exe` dosyasını indirin.
-2. Çift tıklayın — uygulama sistem tepsisinde (sağ alt) sessizce çalışmaya başlar.
-3. `Win + Shift + S` veya `Win + Shift + T` ile hemen kullanın!
+### Pre-Built Portable Binary (Recommended)
+1. Download `snapblur.exe` from the [Releases](https://github.com/yigitforapps-jpg/snapblur/releases) page.
+2. Double-click to run — SnapBlur starts quietly in your system tray.
+3. Press **`Win + Shift + S`** to capture & blur, or **`Win + Shift + T`** to copy text straight from your screen.
 
-### Kaynak Koddan Derleme
-
-Gereksinimler: **Windows 10/11** ve **Rust** (`rustup` / `cargo`).
+### Build From Source
+Requirements: **Windows 10/11** and **Rust** (`rustup` / `cargo`).
 
 ```powershell
 git clone https://github.com/yigitforapps-jpg/snapblur.git
@@ -111,51 +109,50 @@ cargo test
 cargo build --release
 ```
 
-Üretilen tek taşınabilir dosya:
-```text
-target\release\snapblur.exe
-```
+The single portable binary is generated at `target\release\snapblur.exe`.
 
 ---
 
-## 🏗️ Proje Mimarisi
+## 🏗️ Architecture
 
 ```mermaid
 flowchart LR
-    Hook["hook.rs\nWH_KEYBOARD_LL\nWin+Shift+S / T"] -->|PostMessageW| Main["main.rs\nTek Örnek & Mesaj Döngüsü"]
-    Tray["tray.rs\nSistem Tepsisi & Startup"] --> Main
+    Hook["hook.rs\nWH_KEYBOARD_LL\nWin+Shift+S / T"] -->|PostMessageW| Main["main.rs\nSingle-Instance Loop"]
+    Tray["tray.rs\nSystem Tray & Startup"] --> Main
     Main --> Capture["capture.rs\nBitBlt + PerMonitorV2"]
-    Capture --> Overlay["overlay.rs\nÇift Tamponlu Win32 Arayüz\nBüyüteç & Araç Çubuğu"]
-    Overlay --> Blur["blur.rs\n5 Mod Blur & Fırça"]
-    Overlay --> Draw["draw.rs\n2D Çizim & GDI Metin"]
-    Overlay --> Ocr["ocr.rs\n2× Büyütme + WinRT OCR"]
+    Capture --> Overlay["overlay.rs\nDouble-Buffered Win32 UI\nLoupe & Toolbar"]
+    Overlay --> Blur["blur.rs\n5 Blur Modes & Brush"]
+    Overlay --> Draw["draw.rs\n2D Primitives & ClearType"]
+    Overlay --> Ocr["ocr.rs\n3x Upscale + Dark-Mode\nDual-Pass WinRT OCR"]
     Overlay --> Clip["clipboard.rs\nCF_DIB & CF_UNICODETEXT"]
-    Overlay --> Hist["history.rs\nSon 15 PNG Geçmişi"]
+    Overlay --> Hist["history.rs\nLast 15 PNG History"]
 ```
 
-| Modül | Sorumluluk |
+| Module | Responsibility |
 | :--- | :--- |
-| `src/main.rs` | Per-Monitor V2 DPI kurulumu, tek örnek (mutex) kontrolü, ana Win32 olay döngüsü |
-| `src/hook.rs` | `WH_KEYBOARD_LL` ile `Win+Shift+S`, `Win+Shift+T` ve `PrintScreen` yakalama |
-| `src/capture.rs` | Çoklu monitör sanal ekranını doğrudan 32-bit BGRA DIB tamponuna yakalama |
-| `src/blur.rs` | Gaussian (3 geçişli $O(n)$), Mozaik, Buzlu Cam, Hareket, Tam Sansür + fırça maskeleme |
-| `src/ocr.rs` | 2× bilinear büyütme + kenar dolgulu MTA WinRT `Windows.Media.Ocr` sarmalayıcısı |
-| `src/overlay.rs` | Çift tamponlu tam ekran düzenleyici, 9× büyüteç, renk seçici, araç çubuğu ve kısayollar |
-| `src/draw.rs` | Alfa harmanlama, yuvarlatılmış dikdörtgen, anti-aliased ok/çizgi ve ClearType GDI metin |
-| `src/clipboard.rs` | `CF_DIB` görüntü ve `CF_UNICODETEXT` Türkçe metin pano desteği |
-| `src/history.rs` | Bellek içi PNG kodlama/çözme ile son 15 yakalama geçmişi ve dosyaya kaydetme |
-| `src/tray.rs` | Bellekte üretilen programatik ikon, sağ tık geçmiş menüsü ve Windows başlangıç ayarı |
+| `src/main.rs` | Per-Monitor V2 DPI setup, single-instance mutex, Win32 host message loop |
+| `src/hook.rs` | `WH_KEYBOARD_LL` interception for `Win+Shift+S`, `Win+Shift+T`, and optional `PrintScreen` |
+| `src/capture.rs` | Multi-monitor virtual desktop capture directly into a 32-bit BGRA DIB |
+| `src/blur.rs` | Gaussian ($O(n)$ 3-pass), Mosaic, Frosted Glass, Motion Blur, Solid Redact + brush masking |
+| `src/ocr.rs` | Up to 3× bilinear upscale, unsharp mask, dark-mode dual-pass inversion & WinRT `Windows.Media.Ocr` |
+| `src/overlay.rs` | Double-buffered fullscreen capture/editor overlay, drag-to-OCR tool, 9× loupe, and toolbar |
+| `src/draw.rs` | Alpha blending, rounded panels, anti-aliased arrows/lines, and GDI ClearType text |
+| `src/clipboard.rs` | `CF_DIB` image and `CF_UNICODETEXT` clipboard output |
+| `src/history.rs` | In-memory compressed PNG history (last 15 captures) and file export |
+| `src/tray.rs` | Programmatically generated tray icon, history submenu, and startup registry toggle |
 
 ---
 
-## 🛠️ Kullanılan Bağımlılıklar
+## ☕ Support
 
-Yalnızca **2** doğrudan crate kullanılır:
-- [`windows`](https://crates.io/crates/windows) — Resmi Microsoft Win32 & WinRT bağlamaları
-- [`png`](https://crates.io/crates/png) — Saf Rust PNG kodlayıcı/çözücü
+If SnapBlur improves your daily Windows workflow, you can support future open-source tools here:
+
+<a href="https://buymeacoffee.com/yegwt">
+  <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20yegwt-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+</a>
 
 ---
 
-## 📄 Lisans
+## 📄 License
 
-Bu proje [MIT Lisansı](LICENSE) ile lisanslanmıştır.
+Licensed under the [MIT License](LICENSE).

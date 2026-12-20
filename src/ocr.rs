@@ -5,25 +5,35 @@ use windows::Storage::Streams::DataWriter;
 use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
 
 /// Recognizes text from a CapturedImage using Windows' built-in offline OCR engine.
-/// Automatically upscales small selections and adds edge padding for better accuracy.
-/// Runs on a dedicated MTA thread to avoid interfering with the UI thread's STA apartment.
+/// Automatically upscales small selections (up to 3x), sharpens edges, pads borders,
+/// and automatically runs a dark-mode inverted pass when the region is dark — picking
+/// the richer recognition result for dramatically higher accuracy on dark-mode apps.
 pub fn recognize_text_offline(img: &CapturedImage) -> Result<String, String> {
     if img.width <= 0 || img.height <= 0 || img.pixels.is_empty() {
         return Err("Yazı kopyalama için geçerli bir alan seçilmedi.".to_string());
     }
 
     let prepared = prepare_for_ocr(img);
-    let handle = std::thread::spawn(move || run_ocr_mta(&prepared));
+    let is_dark = average_luma(&prepared) < 135.0;
+    let inverted = if is_dark {
+        Some(invert_image(&prepared))
+    } else {
+        None
+    };
+
+    let handle = std::thread::spawn(move || run_ocr_mta(&prepared, inverted.as_ref()));
     match handle.join() {
         Ok(res) => res,
         Err(_) => Err("OCR iş parçacığı beklenmedik şekilde sonlandı.".to_string()),
     }
 }
 
-/// Upscales small regions (2x bilinear) and adds a small edge-replicated margin so
-/// Windows OCR reads small UI labels and edge-touching characters cleanly.
+/// Upscales small regions (2x or 3x bilinear) with gentle edge sharpening and adds a
+/// 16px edge-replicated margin so Windows OCR reads tiny UI labels and edge-touching text cleanly.
 pub fn prepare_for_ocr(img: &CapturedImage) -> CapturedImage {
-    let scale = if img.width < 500 || img.height < 140 {
+    let scale = if img.height < 80 || img.width < 260 {
+        3
+    } else if img.height < 180 || img.width < 600 {
         2
     } else {
         1
@@ -31,7 +41,7 @@ pub fn prepare_for_ocr(img: &CapturedImage) -> CapturedImage {
 
     let scaled_w = img.width * scale;
     let scaled_h = img.height * scale;
-    let pad = 12;
+    let pad = 16;
     let out_w = scaled_w + pad * 2;
     let out_h = scaled_h + pad * 2;
 
@@ -45,10 +55,19 @@ pub fn prepare_for_ocr(img: &CapturedImage) -> CapturedImage {
             let px = if scale == 1 {
                 img.pixel_at(sx_scaled, sy_scaled)
             } else {
-                sample_bilinear(img, sx_scaled as f32 / scale as f32, sy_scaled as f32 / scale as f32)
+                sample_bilinear(
+                    img,
+                    sx_scaled as f32 / scale as f32,
+                    sy_scaled as f32 / scale as f32,
+                )
             };
             out[row + (x as usize)] = px;
         }
+    }
+
+    // Light unsharp-mask contrast enhancement when upscaled so glyph strokes stay crisp
+    if scale > 1 {
+        sharpen_mild(&mut out, out_w as usize, out_h as usize);
     }
 
     CapturedImage {
@@ -57,6 +76,77 @@ pub fn prepare_for_ocr(img: &CapturedImage) -> CapturedImage {
         origin_x: 0,
         origin_y: 0,
         pixels: out,
+    }
+}
+
+pub fn average_luma(img: &CapturedImage) -> f32 {
+    if img.pixels.is_empty() {
+        return 255.0;
+    }
+    let mut sum = 0u64;
+    let step = (img.pixels.len() / 2048).max(1);
+    let mut count = 0u64;
+    let mut i = 0;
+    while i < img.pixels.len() {
+        let px = img.pixels[i];
+        let r = (px >> 16) & 0xFF;
+        let g = (px >> 8) & 0xFF;
+        let b = px & 0xFF;
+        sum += ((r * 77 + g * 150 + b * 29) >> 8) as u64;
+        count += 1;
+        i += step;
+    }
+    (sum as f32) / (count.max(1) as f32)
+}
+
+pub fn invert_image(img: &CapturedImage) -> CapturedImage {
+    let pixels = img
+        .pixels
+        .iter()
+        .map(|&px| {
+            let r = 255 - ((px >> 16) & 0xFF);
+            let g = 255 - ((px >> 8) & 0xFF);
+            let b = 255 - (px & 0xFF);
+            0xFF000000 | (r << 16) | (g << 8) | b
+        })
+        .collect();
+    CapturedImage {
+        width: img.width,
+        height: img.height,
+        origin_x: img.origin_x,
+        origin_y: img.origin_y,
+        pixels,
+    }
+}
+
+fn sharpen_mild(buf: &mut [u32], w: usize, h: usize) {
+    if w < 3 || h < 3 {
+        return;
+    }
+    let src = buf.to_vec();
+    for y in 1..(h - 1) {
+        let row = y * w;
+        for x in 1..(w - 1) {
+            let c = src[row + x];
+            let l = src[row + x - 1];
+            let r = src[row + x + 1];
+            let u = src[row - w + x];
+            let d = src[row + w + x];
+
+            let sharp_ch = |shift: u32| -> u32 {
+                let cv = ((c >> shift) & 0xFF) as i32;
+                let avg = (((l >> shift) & 0xFF)
+                    + ((r >> shift) & 0xFF)
+                    + ((u >> shift) & 0xFF)
+                    + ((d >> shift) & 0xFF)) as i32
+                    / 4;
+                // Gentle 0.45x unsharp boost
+                let v = cv + ((cv - avg) * 45) / 100;
+                v.clamp(0, 255) as u32
+            };
+
+            buf[row + x] = 0xFF000000 | (sharp_ch(16) << 16) | (sharp_ch(8) << 8) | sharp_ch(0);
+        }
     }
 }
 
@@ -88,7 +178,7 @@ fn sample_bilinear(img: &CapturedImage, fx: f32, fy: f32) -> u32 {
     0xFF000000 | (interp(16) << 16) | (interp(8) << 8) | interp(0)
 }
 
-fn run_ocr_mta(img: &CapturedImage) -> Result<String, String> {
+fn run_ocr_mta(primary: &CapturedImage, inverted: Option<&CapturedImage>) -> Result<String, String> {
     let ro_inited = unsafe { RoInitialize(RO_INIT_MULTITHREADED).is_ok() };
 
     let result = (|| -> Result<String, String> {
@@ -102,54 +192,17 @@ fn run_ocr_mta(img: &CapturedImage) -> Result<String, String> {
                 .map_err(|e| format!("OCR motoru başlatılamadı: {e}"))
         })?;
 
-        let mut bytes = Vec::with_capacity(img.pixels.len() * 4);
-        for &px in &img.pixels {
-            bytes.push((px & 0xFF) as u8);         // B
-            bytes.push(((px >> 8) & 0xFF) as u8);  // G
-            bytes.push(((px >> 16) & 0xFF) as u8); // R
-            bytes.push(255u8);                     // A
-        }
-
-        let writer = DataWriter::new().map_err(|e| format!("DataWriter hatası: {e}"))?;
-        writer
-            .WriteBytes(&bytes)
-            .map_err(|e| format!("Piksel tamponu yazılamadı: {e}"))?;
-        let ibuffer = writer
-            .DetachBuffer()
-            .map_err(|e| format!("IBuffer oluşturulamadı: {e}"))?;
-
-        let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
-            &ibuffer,
-            BitmapPixelFormat::Bgra8,
-            img.width,
-            img.height,
-        )
-        .map_err(|e| format!("SoftwareBitmap hatası: {e}"))?;
-
-        let async_op = engine
-            .RecognizeAsync(&bitmap)
-            .map_err(|e| format!("OCR çalıştırılamadı: {e}"))?;
-        let ocr_result = async_op
-            .get()
-            .map_err(|e| format!("OCR sonucu alınamadı: {e}"))?;
-
-        let lines = ocr_result
-            .Lines()
-            .map_err(|e| format!("OCR satırları okunamadı: {e}"))?;
-        let count = lines.Size().unwrap_or(0);
-        if count == 0 {
-            return Ok(String::new());
-        }
-
-        let mut out_lines = Vec::with_capacity(count as usize);
-        for i in 0..count {
-            if let Ok(line) = lines.GetAt(i) {
-                if let Ok(text) = line.Text() {
-                    out_lines.push(text.to_string());
+        let text_a = recognize_single(&engine, primary)?;
+        if let Some(inv_img) = inverted {
+            if let Ok(text_b) = recognize_single(&engine, inv_img) {
+                let score_a = text_a.chars().filter(|c| !c.is_whitespace()).count();
+                let score_b = text_b.chars().filter(|c| !c.is_whitespace()).count();
+                if score_b > score_a {
+                    return Ok(text_b);
                 }
             }
         }
-        Ok(out_lines.join("\r\n"))
+        Ok(text_a)
     })();
 
     if ro_inited {
@@ -159,6 +212,57 @@ fn run_ocr_mta(img: &CapturedImage) -> Result<String, String> {
     }
 
     result
+}
+
+fn recognize_single(engine: &OcrEngine, img: &CapturedImage) -> Result<String, String> {
+    let mut bytes = Vec::with_capacity(img.pixels.len() * 4);
+    for &px in &img.pixels {
+        bytes.push((px & 0xFF) as u8);         // B
+        bytes.push(((px >> 8) & 0xFF) as u8);  // G
+        bytes.push(((px >> 16) & 0xFF) as u8); // R
+        bytes.push(255u8);                     // A
+    }
+
+    let writer = DataWriter::new().map_err(|e| format!("DataWriter hatası: {e}"))?;
+    writer
+        .WriteBytes(&bytes)
+        .map_err(|e| format!("Piksel tamponu yazılamadı: {e}"))?;
+    let ibuffer = writer
+        .DetachBuffer()
+        .map_err(|e| format!("IBuffer oluşturulamadı: {e}"))?;
+
+    let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
+        &ibuffer,
+        BitmapPixelFormat::Bgra8,
+        img.width,
+        img.height,
+    )
+    .map_err(|e| format!("SoftwareBitmap hatası: {e}"))?;
+
+    let async_op = engine
+        .RecognizeAsync(&bitmap)
+        .map_err(|e| format!("OCR çalıştırılamadı: {e}"))?;
+    let ocr_result = async_op
+        .get()
+        .map_err(|e| format!("OCR sonucu alınamadı: {e}"))?;
+
+    let lines = ocr_result
+        .Lines()
+        .map_err(|e| format!("OCR satırları okunamadı: {e}"))?;
+    let count = lines.Size().unwrap_or(0);
+    if count == 0 {
+        return Ok(String::new());
+    }
+
+    let mut out_lines = Vec::with_capacity(count as usize);
+    for i in 0..count {
+        if let Ok(line) = lines.GetAt(i) {
+            if let Ok(text) = line.Text() {
+                out_lines.push(text.to_string());
+            }
+        }
+    }
+    Ok(out_lines.join("\r\n"))
 }
 
 /// Formats a short single-line preview for toasts and tray notifications.
@@ -176,7 +280,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn small_image_is_upscaled_and_padded_for_ocr() {
+    fn small_image_is_upscaled_3x_and_padded_for_ocr() {
         let img = CapturedImage {
             width: 100,
             height: 40,
@@ -185,9 +289,11 @@ mod tests {
             pixels: vec![0xFF112233; 4000],
         };
         let prep = prepare_for_ocr(&img);
-        assert_eq!(prep.width, 100 * 2 + 24);
-        assert_eq!(prep.height, 40 * 2 + 24);
-        assert_eq!(prep.pixel_at(0, 0), 0xFF112233);
+        assert_eq!(prep.width, 100 * 3 + 32);
+        assert_eq!(prep.height, 40 * 3 + 32);
+        assert!(average_luma(&prep) < 100.0);
+        let inv = invert_image(&prep);
+        assert!(average_luma(&inv) > 200.0);
     }
 
     #[test]

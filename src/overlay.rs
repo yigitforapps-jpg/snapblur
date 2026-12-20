@@ -62,6 +62,7 @@ enum Tool {
     Rect,
     Pen,
     Eyedropper,
+    OcrRect,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -75,6 +76,7 @@ enum DragMode {
     ArrowDrag { start_x: i32, start_y: i32 },
     RectDrag { start_x: i32, start_y: i32 },
     PenDrag,
+    OcrRectDrag { start_x: i32, start_y: i32 },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -336,22 +338,18 @@ impl OverlayState {
         }
     }
 
-    fn run_ocr_on_selection(&mut self, close_on_success: bool) {
-        let Some(sel) = self.selection else {
-            self.show_toast("Yazı kopyalamak için önce bir alan seçin");
-            return;
-        };
-        if sel.w < 8 || sel.h < 8 {
-            self.show_toast("Yazı okumak için alan çok küçük");
+    fn run_ocr_on_rect(&mut self, region: RectI, close_on_success: bool) {
+        if region.w < 6 || region.h < 6 {
+            self.show_toast("Yazı okumak için daha geniş bir alan sürükleyin");
             return;
         }
-        let cropped = self.working.crop(sel);
+        let cropped = self.working.crop(region);
         match recognize_text_offline(&cropped) {
             Ok(text) if text.trim().is_empty() => {
                 if close_on_success {
                     self.selection = None;
                 }
-                self.show_toast("Seçili alanda yazı bulunamadı — tekrar sürükleyin");
+                self.show_toast("Seçilen bölgede yazı bulunamadı — tekrar sürükleyin");
             }
             Ok(text) => {
                 let snippet = preview_snippet(&text, 44);
@@ -408,7 +406,7 @@ impl OverlayState {
             ("Renk".into(), ButtonAction::Tool(Tool::Eyedropper), self.tool == Tool::Eyedropper, false, false, false, 44),
             ("↶".into(), ButtonAction::Undo, false, false, false, false, 28),
             ("↷".into(), ButtonAction::Redo, false, false, false, false, 28),
-            ("Yazı Kopyala".into(), ButtonAction::Ocr, false, false, true, false, 84),
+            ("Yazı Kopyala".into(), ButtonAction::Ocr, self.tool == Tool::OcrRect, false, true, false, 84),
             ("Kaydet".into(), ButtonAction::Save, false, false, false, false, 54),
             ("Kopyala".into(), ButtonAction::Copy, false, true, false, false, 62),
             ("✕".into(), ButtonAction::Cancel, false, false, false, true, 28),
@@ -555,7 +553,11 @@ impl OverlayState {
             }
             ButtonAction::Undo => self.undo(),
             ButtonAction::Redo => self.redo(),
-            ButtonAction::Ocr => self.run_ocr_on_selection(false),
+            ButtonAction::Ocr => {
+                self.tool = Tool::OcrRect;
+                self.rebuild_toolbar();
+                self.show_toast("Yazı Kopyala aktif — kopyalanacak yazının üstünü sürükleyip seçin");
+            }
             ButtonAction::Save => self.save_selection_as_png(),
             ButtonAction::Copy => self.copy_selection_and_finish(),
             ButtonAction::Cancel => self.close_with(OverlayOutcome::Cancelled),
@@ -590,6 +592,16 @@ impl OverlayState {
         // 3) Eyedropper tool: click anywhere copies pixel HEX
         if self.tool == Tool::Eyedropper {
             self.copy_pixel_hex();
+            return;
+        }
+
+        // 3b) OCR region tool: drag anywhere on screen (inside or outside selection) to copy exact text!
+        if self.tool == Tool::OcrRect {
+            self.drag = DragMode::OcrRectDrag { start_x: x, start_y: y };
+            unsafe {
+                SetCapture(self.hwnd);
+            }
+            self.redraw();
             return;
         }
 
@@ -638,7 +650,7 @@ impl OverlayState {
                     self.stroke_points.push((x, y));
                     self.drag = DragMode::PenDrag;
                 }
-                Tool::Eyedropper => {}
+                Tool::Eyedropper | Tool::OcrRect => {}
             }
             self.redraw();
             return;
@@ -723,7 +735,10 @@ impl OverlayState {
                     }
                 }
             }
-            DragMode::BlurRectDrag { .. } | DragMode::ArrowDrag { .. } | DragMode::RectDrag { .. } => {
+            DragMode::BlurRectDrag { .. }
+            | DragMode::ArrowDrag { .. }
+            | DragMode::RectDrag { .. }
+            | DragMode::OcrRectDrag { .. } => {
                 self.redraw();
             }
             DragMode::BlurBrushDrag => {
@@ -780,11 +795,16 @@ impl OverlayState {
                 } else {
                     self.selection = Some(r);
                     if self.mode == OverlayMode::QuickTextCopy {
-                        self.run_ocr_on_selection(true);
+                        self.run_ocr_on_rect(r, true);
                         return;
                     }
                 }
                 self.rebuild_toolbar();
+                self.redraw();
+            }
+            DragMode::OcrRectDrag { start_x, start_y } => {
+                let r = RectI::from_points(start_x, start_y, cx, cy);
+                self.run_ocr_on_rect(r, false);
                 self.redraw();
             }
             DragMode::BlurRectDrag { start_x, start_y } => {
@@ -889,7 +909,12 @@ impl OverlayState {
         let ctrl = unsafe { (GetKeyState(VK_CONTROL.0 as i32) as u16 & 0x8000) != 0 };
 
         if vk == VK_ESCAPE {
-            self.close_with(OverlayOutcome::Cancelled);
+            // If user already captured/selected a region, Esc copies it directly to clipboard and closes!
+            if self.mode == OverlayMode::Normal && self.selection.is_some() {
+                self.copy_selection_and_finish();
+            } else {
+                self.close_with(OverlayOutcome::Cancelled);
+            }
             return;
         }
         if vk == VK_RETURN {
@@ -917,7 +942,11 @@ impl OverlayState {
         if !ctrl {
             match vk.0 {
                 x if x == VK_C.0 => self.copy_pixel_hex(),
-                x if x == VK_O.0 || x == VK_T.0 => self.run_ocr_on_selection(false),
+                x if x == VK_O.0 || x == VK_T.0 => {
+                    self.tool = Tool::OcrRect;
+                    self.rebuild_toolbar();
+                    self.show_toast("Yazı Kopyala aktif — kopyalanacak yazının üstünü sürükleyip seçin");
+                }
                 x if x == VK_L.0 => {
                     self.show_loupe = !self.show_loupe;
                     self.redraw();
@@ -997,6 +1026,11 @@ impl OverlayState {
                     );
                     draw_rect_outline(buf, w, h, preview, 3, self.draw_color);
                 }
+            }
+            DragMode::OcrRectDrag { start_x, start_y } => {
+                let preview = RectI::from_points(start_x, start_y, self.mouse_x, self.mouse_y);
+                fill_rect_alpha(buf, w, h, preview, rgb_to_bgra(16, 185, 129), 42);
+                draw_dashed_rect(buf, w, h, preview, rgb_to_bgra(52, 211, 153));
             }
             _ => {}
         }
