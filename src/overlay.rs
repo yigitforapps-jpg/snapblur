@@ -51,6 +51,7 @@ pub enum OverlayMode {
 pub enum OverlayOutcome {
     Cancelled,
     Completed(CapturedImage),
+    CompletedWithText(CapturedImage, String),
     TextCopied(String),
 }
 
@@ -141,6 +142,7 @@ struct OverlayState {
     hover_button: Option<usize>,
 
     toast: Option<String>,
+    last_copied_text: Option<String>,
     outcome: OverlayOutcome,
     closed: bool,
 
@@ -238,6 +240,7 @@ impl OverlayState {
                 toolbar_bounds: RectI::default(),
                 hover_button: None,
                 toast: None,
+                last_copied_text: None,
                 outcome: OverlayOutcome::Cancelled,
                 closed: false,
                 mem_dc,
@@ -301,6 +304,31 @@ impl OverlayState {
         }
     }
 
+    fn finish_on_escape(&mut self) {
+        let Some(sel) = self.selection else {
+            self.close_with(OverlayOutcome::Cancelled);
+            return;
+        };
+        if sel.w < 2 || sel.h < 2 {
+            self.close_with(OverlayOutcome::Cancelled);
+            return;
+        }
+        let cropped = self.working.crop(sel);
+        if let Some(text) = self.last_copied_text.clone() {
+            // 1) Copy screenshot FIRST so Windows Clipboard History (Win+V) and SnapBlur history get it
+            let _ = copy_image_to_clipboard(&cropped);
+            std::thread::sleep(std::time::Duration::from_millis(110));
+            // 2) Copy recognized text SECOND so Ctrl+V immediately pastes the copied text!
+            let _ = copy_text_to_clipboard(&text);
+            self.close_with(OverlayOutcome::CompletedWithText(cropped, text));
+        } else {
+            match copy_image_to_clipboard(&cropped) {
+                Ok(()) => self.close_with(OverlayOutcome::Completed(cropped)),
+                Err(e) => self.show_toast(format!("Kopyalama hatası: {e}")),
+            }
+        }
+    }
+
     fn copy_selection_and_finish(&mut self) {
         let Some(sel) = self.selection else {
             self.show_toast("Önce bir alan seçin");
@@ -352,13 +380,14 @@ impl OverlayState {
                 self.show_toast("Seçilen bölgede yazı bulunamadı — tekrar sürükleyin");
             }
             Ok(text) => {
-                let snippet = preview_snippet(&text, 44);
+                let snippet = preview_snippet(&text, 40);
                 match copy_text_to_clipboard(&text) {
                     Ok(()) => {
                         if close_on_success {
                             self.close_with(OverlayOutcome::TextCopied(text));
                         } else {
-                            self.show_toast(format!("Yazı kopyalandı: \"{snippet}\""));
+                            self.last_copied_text = Some(text);
+                            self.show_toast(format!("Yazı kopyalandı: \"{snippet}\"  •  [Esc] SS → Yazı"));
                         }
                     }
                     Err(e) => self.show_toast(format!("Pano hatası: {e}")),
@@ -909,9 +938,11 @@ impl OverlayState {
         let ctrl = unsafe { (GetKeyState(VK_CONTROL.0 as i32) as u16 & 0x8000) != 0 };
 
         if vk == VK_ESCAPE {
-            // If user already captured/selected a region, Esc copies it directly to clipboard and closes!
+            // If user already captured/selected a region:
+            // - If text was copied via OCR, copy Screenshot FIRST then Text SECOND (Win+V gets both, Ctrl+V pastes text!)
+            // - Otherwise copy the selected screenshot directly and close.
             if self.mode == OverlayMode::Normal && self.selection.is_some() {
-                self.copy_selection_and_finish();
+                self.finish_on_escape();
             } else {
                 self.close_with(OverlayOutcome::Cancelled);
             }

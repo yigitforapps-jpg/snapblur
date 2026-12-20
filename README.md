@@ -51,10 +51,10 @@ All effects run natively on CPU in pure Rust and work with both **Rectangle Regi
 - **Live Intensity / Brush Radius:** Adjust effortlessly with the mouse wheel or `+` / `-`.
 - **20-Step Undo / Redo:** `Ctrl + Z` / `Ctrl + Y`.
 
-### 3. Precision Offline OCR (Text Copy) — Upgraded in v0.2.0
+### 3. Precision Offline OCR (Text Copy) — Upgraded in v0.2.1
 - Uses Windows' native offline `Windows.Media.Ocr` engine — zero cloud calls, zero extra model downloads.
 - **Interactive Region Selection:** Clicking **`Yazı Kopyala`** (or pressing `O` / `T`) activates the green drag-to-OCR tool so you can highlight the **exact text region** you want inside (or anywhere on) the frozen screen and copy it immediately on mouse release.
-- **High-Accuracy Preprocessing:** Automatically applies **up to 3× bilinear upscaling**, mild unsharp edge sharpening, 16 px border padding, and **automatic dark-mode dual-pass inversion** (detects dark backgrounds like VS Code/Discord/terminals and compares normal vs. inverted OCR to return the cleaner text!).
+- **3-Pass High-Accuracy Pipeline:** Automatically applies **Catmull-Rom bicubic upscaling (up to 4×)**, unsharp edge sharpening, 24 px uniform border padding, and runs **3 OCR passes** (Color Bicubic + Percentile Contrast-Normalized Dark-on-White Paper + Adaptive Otsu Binary), selecting the cleanest text with a built-in quality scorer and bounding-box line sorting!
 
 ### 4. 9× Magnifier Loupe & Color Picker (Eyedropper)
 - Magnifies the 15×15 pixel area under your cursor by **9×** with an exact center crosshair.
@@ -66,7 +66,10 @@ All effects run natively on CPU in pure Rust and work with both **Rectangle Regi
 - From the tray right-click menu: copy the latest capture in one click, or reopen any past capture in the editor to add more blur, annotations, or OCR.
 
 ### 6. Fast Copy Ergonomics & Annotations
-- **Esc-to-Copy (`v0.2.0`):** Once you have selected a screenshot region, pressing **`Esc`** (as well as `Enter` or `Ctrl + C`) **immediately copies the screenshot to the clipboard and closes**! Use the red `✕` toolbar button to discard without copying (or press `Esc` before selecting an area).
+- **Smart Esc-to-Copy (`v0.2.1`):**
+  - After selecting a screenshot region, pressing **`Esc`** copies the screenshot directly to your clipboard and closes.
+  - **If you also copied text via OCR during the capture**, pressing **`Esc`** copies the **screenshot FIRST** (into Windows Clipboard History `Win+V` & SnapBlur history) and **then copies your OCR text SECOND** so `Ctrl+V` pastes your text while `Win+V` keeps your screenshot right underneath!
+  - Use the red `✕` toolbar button to discard without copying (or press `Esc` before selecting an area).
 - **Drawing Tools:** Arrow, Rectangle, Freehand Pen, 8 resize handles, and **`Alt + Drag`** to reposition the selection frame.
 
 ---

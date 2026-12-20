@@ -72,6 +72,19 @@ impl AppState {
                             );
                         }
                     }
+                    Ok(OverlayOutcome::CompletedWithText(final_img, text)) => {
+                        let _ = self.history.push(&final_img);
+                        let snippet = preview_snippet(&text, 75);
+                        if let Some(ref tray) = self.tray {
+                            tray.show_balloon(
+                                "SnapBlur — SS + Yazı Kopyalandı",
+                                &format!(
+                                    "1) Ekran görüntüsü ({}×{}) geçmişe ve Win+V panosuna alındı\n2) Yazı panoda hazır: \"{}\"",
+                                    final_img.width, final_img.height, snippet
+                                ),
+                            );
+                        }
+                    }
                     Ok(OverlayOutcome::TextCopied(text)) => {
                         let snippet = preview_snippet(&text, 90);
                         let count = text.chars().count();
@@ -113,13 +126,24 @@ impl AppState {
             )
         };
         let (canvas, sel_hint) = wrap_image_on_screen_canvas(&img, ox, oy, sw, sh);
-        if let Ok(OverlayOutcome::Completed(final_img)) =
-            run_overlay(canvas, Some(sel_hint), OverlayMode::Normal)
-        {
-            let _ = self.history.push(&final_img);
-            if let Some(ref tray) = self.tray {
-                tray.show_balloon("SnapBlur", "Düzenlenen görüntü panoya kopyalandı.");
+        match run_overlay(canvas, Some(sel_hint), OverlayMode::Normal) {
+            Ok(OverlayOutcome::Completed(final_img)) => {
+                let _ = self.history.push(&final_img);
+                if let Some(ref tray) = self.tray {
+                    tray.show_balloon("SnapBlur", "Düzenlenen görüntü panoya kopyalandı.");
+                }
             }
+            Ok(OverlayOutcome::CompletedWithText(final_img, text)) => {
+                let _ = self.history.push(&final_img);
+                let snippet = preview_snippet(&text, 75);
+                if let Some(ref tray) = self.tray {
+                    tray.show_balloon(
+                        "SnapBlur — SS + Yazı Kopyalandı",
+                        &format!("Önce ekran görüntüsü, ardından yazı panoya alındı: \"{snippet}\""),
+                    );
+                }
+            }
+            _ => {}
         }
 
         self.capturing = false;
